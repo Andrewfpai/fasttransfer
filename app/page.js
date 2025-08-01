@@ -1,103 +1,156 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useEffect, useState, useRef } from 'react';
+import { io } from 'socket.io-client';
+import Image from 'next/image'
+
+let socket;
+
+export default function LiveTextTransfer() {
+  const [inputText, setInputText] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [inputImage, setInputImage] = useState(null);
+
+  const messagesEndRef = useRef(null);
+
+  const [copiedIndex, setCopiedIndex] = useState(null);
+
+  const handleCopy = (text, index) => {
+    navigator.clipboard.writeText(text);
+    setCopiedIndex(index);
+
+    setTimeout(() => {
+      setCopiedIndex(null);
+    }, 3000);
+  };
+
+  const downloadImage = (dataUrl) => {
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = 'downloaded-image.png';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+
+  
+useEffect(() => {
+  socket = io('http://localhost:3001');
+
+  socket.on('receive-text', (text) => {
+    setMessages(prev => [...prev, { from: 'other', type: 'text', content: text }]);
+  });
+
+  socket.on('receive-image', (imageData) => {
+    setMessages(prev => [...prev, { from: 'other', type: 'image', content: imageData }]);
+  });
+
+  return () => socket.disconnect();
+}, []);
+
+
+  const sendText = () => {
+  if (!inputText.trim()) return;
+  setMessages(prev => [...prev, { from: 'me', type: 'text', content: inputText }]);
+  socket.emit('send-text', inputText);
+  setInputText('');
+};
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result;
+      setMessages(prev => [...prev, { from: 'me', type: 'image', content: base64 }]);
+      socket.emit('send-image', base64);
+    };
+    reader.readAsDataURL(file);
+  };
+
+
+  useEffect(() => {
+    // Scroll to bottom when messages update
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.js
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <div className="bg-black" >
+      <div className="flex flex-col max-w-[90%] mx-auto px-8 py-8 gap-5">
+        <h2 className="text-center text-2xl font-bold">LIVE TEXT TRANSFER</h2>
+        
+        <div className="flex flex-row gap-2 mb-4">
+  <div className="flex flex-row gap-5 p-1 md:p-2 md:pl-3 pl-2 border-2 border-gray-300 rounded-lg flex-1 min-w-0">
+    <input
+      className="flex-1 min-w-0 border-none outline-none bg-transparent text-gray-200 placeholder-gray-400"
+      type="text"
+      value={inputText}
+      onChange={e => setInputText(e.target.value)}
+      onKeyDown={e => e.key === 'Enter' && sendText()}
+      placeholder="Type text or paste link"
+    />
+    <input
+      type="file"
+      accept="image/*"
+      onChange={handleImageUpload}
+      className="hidden"
+      id="uploadImage"
+    />
+    <label htmlFor="uploadImage" className="cursor-pointer max-w-[1.25rem]">
+      ⬆️
+    </label>
+  </div>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  <button
+    onClick={sendText}
+    className="px-2 rounded-lg cursor-pointer bg-gray-200 text-stone-950 font-bold hover:outline-2 hover:bg-transparent hover:text-gray-200 hover:border-gray-400 transition-all duration-400 ease-in-out"
+  >
+    ➡️
+  </button>
+</div>
+
+
+        
+
+        
+        <div className="flex flex-col gap-4">
+          {messages.map((msg, idx) => (
+            <div className="rounded-xl pl-4 py-2 pr-4 bg-gray-200/20" key={idx}>
+              <div className="flex flex-row justify-between items-center gap-[5%]">
+                {msg.type === 'text' ? (
+                  <>
+                    <span className="break-all">{msg.content}</span>
+                    <span
+                      className="text-2xl cursor-pointer hover:scale-110 transition"
+                      onClick={() => handleCopy(msg.content, idx)}
+                    >
+                      {copiedIndex === idx ? '✅' : '📋'}
+                    </span>
+                  </>
+                ) : (
+                  <div className='flex flex-row justify-between items-center w-full gap-2'>
+                    <div className="relative w-full max-w-xs h-auto aspect-[4/3] rounded-md overflow-hidden cursor-pointer">
+                      <Image
+                        src={msg.content}
+                        alt="sent"
+                        fill
+                        style={{ objectFit: 'contain' }}
+                        onClick={() => downloadImage(msg.content)}
+                      />
+                    </div>
+
+                    <span className="text-sm sm:mr-2 cursor-pointer scale-120 hover:scale-130 transition" onClick={() => downloadImage(msg.content)}>⬇️</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          <div ref={messagesEndRef} />
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+        
+        </div>
     </div>
   );
 }
